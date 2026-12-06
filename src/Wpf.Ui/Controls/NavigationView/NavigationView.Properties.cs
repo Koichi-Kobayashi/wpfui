@@ -124,7 +124,7 @@ public partial class NavigationView
         nameof(IsBackButtonVisible),
         typeof(NavigationViewBackButtonVisible),
         typeof(NavigationView),
-        new FrameworkPropertyMetadata(NavigationViewBackButtonVisible.Auto)
+        new FrameworkPropertyMetadata(NavigationViewBackButtonVisible.Auto, null, CoerceIsBackButtonVisible)
     );
 
     /// <summary>Identifies the <see cref="IsPaneToggleVisible"/> dependency property.</summary>
@@ -132,8 +132,17 @@ public partial class NavigationView
         nameof(IsPaneToggleVisible),
         typeof(bool),
         typeof(NavigationView),
-        new FrameworkPropertyMetadata(true)
+        new FrameworkPropertyMetadata(true, null, CoerceIsPaneToggleVisible)
     );
+
+    /// <summary>Identifies the <see cref="IsPaneToggleOnEmptySpaceEnabled"/> dependency property.</summary>
+    public static readonly DependencyProperty IsPaneToggleOnEmptySpaceEnabledProperty =
+        DependencyProperty.Register(
+            nameof(IsPaneToggleOnEmptySpaceEnabled),
+            typeof(bool),
+            typeof(NavigationView),
+            new FrameworkPropertyMetadata(false, OnIsPaneToggleOnEmptySpaceEnabledChanged)
+        );
 
     /// <summary>Identifies the <see cref="IsPaneOpen"/> dependency property.</summary>
     public static readonly DependencyProperty IsPaneOpenProperty = DependencyProperty.Register(
@@ -156,7 +165,7 @@ public partial class NavigationView
         nameof(OpenPaneLength),
         typeof(double),
         typeof(NavigationView),
-        new FrameworkPropertyMetadata(0D)
+        new FrameworkPropertyMetadata(0D, OnOpenPaneLengthChanged)
     );
 
     /// <summary>Identifies the <see cref="CompactPaneLength"/> dependency property.</summary>
@@ -257,6 +266,14 @@ public partial class NavigationView
         typeof(Thickness),
         typeof(NavigationView),
         new FrameworkPropertyMetadata(default(Thickness))
+    );
+
+    /// <summary>Identifies the <see cref="IsGridSplitterEnabled"/> dependency property.</summary>
+    public static readonly DependencyProperty IsGridSplitterEnabledProperty = DependencyProperty.Register(
+        nameof(IsGridSplitterEnabled),
+        typeof(bool),
+        typeof(NavigationView),
+        new FrameworkPropertyMetadata(false, OnIsGridSplitterEnabledChanged)
     );
 
     /// <summary>
@@ -380,6 +397,17 @@ public partial class NavigationView
         set => SetValue(IsPaneOpenProperty, value);
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a single click on unused pane space toggles
+    /// <see cref="IsPaneOpen"/> in <see cref="NavigationViewPaneDisplayMode.Left"/> or
+    /// <see cref="NavigationViewPaneDisplayMode.LeftMinimal"/> mode. The default is <see langword="false"/>.
+    /// </summary>
+    public bool IsPaneToggleOnEmptySpaceEnabled
+    {
+        get => (bool)GetValue(IsPaneToggleOnEmptySpaceEnabledProperty);
+        set => SetValue(IsPaneToggleOnEmptySpaceEnabledProperty, value);
+    }
+
     /// <inheritdoc/>
     public bool IsPaneVisible
     {
@@ -480,6 +508,13 @@ public partial class NavigationView
         set => SetValue(FrameMarginProperty, value);
     }
 
+    /// <inheritdoc/>
+    public bool IsGridSplitterEnabled
+    {
+        get => (bool)GetValue(IsGridSplitterEnabledProperty);
+        set => SetValue(IsGridSplitterEnabledProperty, value);
+    }
+
     private void OnMenuItemsSource_CollectionChanged(
         object? sender,
         IList collection,
@@ -539,9 +574,15 @@ public partial class NavigationView
         }
     }
 
+    private bool _isReplacingMenuItems;
+
     private void OnMenuItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        UpdateAutoSuggestBoxSuggestions();
+        if (!_isReplacingMenuItems)
+        {
+            UpdateAutoSuggestBoxSuggestions();
+        }
+
         if (e.NewItems is null)
         {
             return;
@@ -558,19 +599,7 @@ public partial class NavigationView
             return;
         }
 
-        navigationView.MenuItems.Clear();
-
-        if (e.NewValue is IEnumerable newItemsSource and not string)
-        {
-            foreach (var item in newItemsSource)
-            {
-                _ = navigationView.MenuItems.Add(item);
-            }
-        }
-        else if (e.NewValue != null)
-        {
-            _ = navigationView.MenuItems.Add(e.NewValue);
-        }
+        navigationView.ReplaceMenuItems(navigationView.MenuItems, e.NewValue);
 
         if (e.NewValue is INotifyCollectionChanged oc)
         {
@@ -601,24 +630,43 @@ public partial class NavigationView
             return;
         }
 
-        navigationView.FooterMenuItems.Clear();
-
-        if (e.NewValue is IEnumerable newItemsSource and not string)
-        {
-            foreach (var item in newItemsSource)
-            {
-                _ = navigationView.FooterMenuItems.Add(item);
-            }
-        }
-        else if (e.NewValue != null)
-        {
-            _ = navigationView.FooterMenuItems.Add(e.NewValue);
-        }
+        navigationView.ReplaceMenuItems(navigationView.FooterMenuItems, e.NewValue);
 
         if (e.NewValue is INotifyCollectionChanged oc)
         {
             oc.CollectionChanged += (s, e) =>
                 navigationView.OnMenuItemsSource_CollectionChanged(oc, navigationView.FooterMenuItems, e);
+        }
+    }
+
+    private void ReplaceMenuItems(IList menuItems, object? source)
+    {
+        // Keep item registration current while batching the search suggestion refresh.
+        bool wasReplacingMenuItems = _isReplacingMenuItems;
+        _isReplacingMenuItems = true;
+
+        try
+        {
+            menuItems.Clear();
+            if (source is IEnumerable items and not string)
+            {
+                foreach (var item in items)
+                {
+                    _ = menuItems.Add(item);
+                }
+            }
+            else if (source is not null)
+            {
+                _ = menuItems.Add(source);
+            }
+        }
+        finally
+        {
+            _isReplacingMenuItems = wasReplacingMenuItems;
+            if (!_isReplacingMenuItems)
+            {
+                UpdateAutoSuggestBoxSuggestions();
+            }
         }
     }
 
@@ -630,6 +678,7 @@ public partial class NavigationView
         }
 
         navigationView.OnPaneDisplayModeChanged();
+        navigationView.UpdatePaneWidthForDisplayMode();
     }
 
     private static void OnItemTemplateChanged(DependencyObject? d, DependencyPropertyChangedEventArgs e)
@@ -640,6 +689,28 @@ public partial class NavigationView
         }
 
         navigationView.OnItemTemplateChanged();
+    }
+
+    private static object CoerceIsBackButtonVisible(DependencyObject d, object baseValue)
+    {
+        return ((NavigationView)d).PaneDisplayMode == NavigationViewPaneDisplayMode.LeftFluent
+            ? NavigationViewBackButtonVisible.Collapsed
+            : baseValue;
+    }
+
+    private static object CoerceIsPaneToggleVisible(DependencyObject d, object baseValue)
+    {
+        return ((NavigationView)d).PaneDisplayMode == NavigationViewPaneDisplayMode.LeftFluent
+            ? false
+            : baseValue;
+    }
+
+    private static void OnIsPaneToggleOnEmptySpaceEnabledChanged(
+        DependencyObject d,
+        DependencyPropertyChangedEventArgs e
+    )
+    {
+        ((NavigationView)d)._pressedPaneSpace = null;
     }
 
     private static void OnIsPaneOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

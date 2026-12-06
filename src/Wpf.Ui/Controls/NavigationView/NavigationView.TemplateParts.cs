@@ -157,6 +157,19 @@ public partial class NavigationView
     {
         DetachPaneResizeHandlers();
         _pressedPaneSpace = null;
+        CloseCompactFlyout();
+        // Release self-container items before a replacement template uses the same collection.
+        MenuItemsItemsControl?.ClearValue(System.Windows.Controls.ItemsControl.ItemsSourceProperty);
+        FooterMenuItemsItemsControl?.ClearValue(System.Windows.Controls.ItemsControl.ItemsSourceProperty);
+        object? previousContent = NavigationViewContentPresenter?.Content;
+        if (NavigationViewContentPresenter is not null)
+        {
+            NavigationViewContentPresenter.Navigated -= OnNavigationViewContentPresenterNavigated;
+            NavigationViewContentPresenter.SetCurrentValue(
+                System.Windows.Controls.ContentControl.ContentProperty,
+                null
+            );
+        }
         base.OnApplyTemplate();
 
         _paneToggleSpace = GetTemplateChild(TemplateElementPaneToggleSpace);
@@ -185,6 +198,10 @@ public partial class NavigationView
         {
             NavigationViewContentPresenter.Navigated -= OnNavigationViewContentPresenterNavigated;
             NavigationViewContentPresenter.Navigated += OnNavigationViewContentPresenterNavigated;
+            if (previousContent is not null)
+            {
+                _ = NavigationViewContentPresenter.Navigate(previousContent);
+            }
         }
 
         if (
@@ -215,7 +232,10 @@ public partial class NavigationView
         }
 
         PaneColumn = GetTemplateChild(TemplateElementPaneColumn) as System.Windows.Controls.ColumnDefinition;
-        _paneGrid = GetTemplateChild(TemplateElementPaneGrid) as System.Windows.Controls.Grid;
+        // LeftCompact sizes its overlay independently of the pane splitter.
+        _paneGrid = PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
+            ? null
+            : GetTemplateChild(TemplateElementPaneGrid) as System.Windows.Controls.Grid;
         _gridSplitter = GetTemplateChild(TemplateElementGridSplitter) as System.Windows.Controls.GridSplitter;
         if (_paneGrid is not null && PaneColumn is not null)
         {

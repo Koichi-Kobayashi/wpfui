@@ -152,6 +152,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
     protected virtual void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _pressedPaneSpace = null;
+        CloseCompactFlyout();
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
         SizeChanged -= OnSizeChanged;
@@ -208,6 +209,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
     /// </summary>
     protected virtual void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        CloseCompactFlyout();
         // TODO: Update reveal
     }
 
@@ -250,6 +252,15 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         // LeftFluent hides pane buttons without overwriting their configured values.
         CoerceValue(IsBackButtonVisibleProperty);
         CoerceValue(IsPaneToggleVisibleProperty);
+
+        CloseCompactFlyout();
+        if (PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact)
+        {
+            SetCurrentValue(IsPaneOpenProperty, false);
+        }
+
+        UpdateCompactItemPresentation(MenuItems);
+        UpdateCompactItemPresentation(FooterMenuItems);
     }
 
     /// <summary>
@@ -279,6 +290,7 @@ public partial class NavigationView : System.Windows.Controls.Control, INavigati
         OnItemInvoked();
 
         _ = NavigateInternal(navigationViewItem);
+        CloseCompactFlyout(true);
     }
 
     protected virtual void BreadcrumbBarOnItemClicked(

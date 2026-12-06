@@ -698,7 +698,7 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
             TitleBarButton? rightmostButton = null;
             double rightmostRightEdge = double.MinValue;
 
-            foreach (TitleBarButton button in _buttons)
+            foreach (TitleBarButton? button in _buttons)
             {
                 if (button is null)
                 {
@@ -741,7 +741,8 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
                 return htResult;
             }
 
-            if (rightmostButton is not null
+            if (_currentWindow?.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip
+                && rightmostButton is not null
                 && PInvoke.GetCursorPos(out System.Drawing.Point cursorPoint))
             {
                 Point cursorPosition = new(cursorPoint.X, cursorPoint.Y);
@@ -780,7 +781,7 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
         {
             // For WM_NCLBUTTONDOWN, also skip button hit testing if within top-left or top-right corner resize area
             // This ensures resize handling works correctly
-            foreach (TitleBarButton button in _buttons)
+            foreach (TitleBarButton? button in _buttons)
             {
                 if (button is null)
                 {
@@ -805,17 +806,17 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
             }
         }
 
-        foreach (TitleBarButton button in _buttons)
+        foreach (TitleBarButton? button in _buttons)
         {
-            if (!button.ReactToHwndHook(message, lParam, out IntPtr returnIntPtr))
+            if (button is null || !button.ReactToHwndHook(message, lParam, out IntPtr returnIntPtr))
             {
                 continue;
             }
 
             // Fix for when sometimes, button hover backgrounds aren't cleared correctly, causing multiple buttons to appear as if hovered.
-            foreach (TitleBarButton anotherButton in _buttons)
+            foreach (TitleBarButton? anotherButton in _buttons)
             {
-                if (anotherButton == button)
+                if (anotherButton is null || anotherButton == button)
                 {
                     continue;
                 }
@@ -858,7 +859,7 @@ public partial class TitleBar : System.Windows.Controls.Control, IThemeControl
 
     private void RemoveButtonHovers()
     {
-        foreach (TitleBarButton button in _buttons)
+        foreach (TitleBarButton? button in _buttons)
         {
             button?.RemoveHover();
         }
